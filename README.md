@@ -1,6 +1,6 @@
 # relative-glass
 
-Add glass to existing HTML controls. Press and drag to stretch a surface, release to spring back, or move a mouse across it for a subtle lift and traveling highlight. The default entry selects a renderer for the background. A readable media source also lets nearby surfaces flow together.
+Add glass to existing HTML controls. Press and drag to stretch a surface, release to spring back, or move a mouse across it for a faint moving highlight. The default entry selects a renderer for the background. A readable media source also lets nearby surfaces flow together.
 
 [Download the standalone playground](https://github.com/will4381/relative-glass/raw/refs/heads/main/examples/playground.html) and open it locally. [Read the example source](examples/index.html).
 
@@ -31,13 +31,13 @@ Try **Scrolling HTML** in the playground and scroll the words behind the buttons
 
 | `scene.mode` | What happens | Total gzip |
 | --- | --- | ---: |
-| `css` | Immediate blur and tint, also used for fallback | 7,893 B initial |
-| `backdrop` | A local SVG displacement map bends live content behind each control in Chromium | 10,453 B |
-| `layer` | An SVG filter bends a separate HTML background under the controls | 10,453 B |
-| `webgl` | The full shader samples an image, canvas or video and merges neighboring surfaces | 17,657 B |
-| `webgl` on WebKit with an HTML background | The same shader samples a locally painted crop of the background | 20,008 B |
+| `css` | Immediate blur and tint, also used for fallback | 7,745 B initial |
+| `backdrop` | A local SVG displacement map bends live content behind each control in Chromium | 10,305 B |
+| `layer` | An SVG filter bends a separate HTML background under the controls | 10,305 B |
+| `webgl` | The full shader samples an image, canvas or video and merges neighboring surfaces | 17,495 B |
+| `webgl` on WebKit with an HTML background | The same shader samples a locally painted crop of the background | 19,846 B |
 
-The stylesheet alone is **757 B**. Import `glass` from `relative-glass/lite` for CSS and spring interactions in **4,025 B** total. Sizes include CSS and shared code, summed per file at gzip level 9. The default entry loads each renderer on demand.
+The stylesheet alone is **746 B**. Import `glass` from `relative-glass/lite` for CSS and spring interactions in **3,868 B** total. Sizes include CSS and shared code, summed per file at gzip level 9. The default entry loads each renderer on demand.
 
 ### Scrolling pages
 
@@ -87,7 +87,7 @@ const scene = glass({
   root: document.querySelector('#actions'),
   source: document.querySelector('#sky'),
   regular: 0,
-  joinWidth: 12
+  joinWidth: 4
 })
 
 // Red, green, blue and tint strength, each from 0 to 1.
@@ -96,12 +96,18 @@ scene.update({ tint: [1, 0.45, 0.08, 0.65] })
 
 WebGL 2 samples the supplied image, canvas, video, ImageBitmap or OffscreenCanvas. This path samples only that medium. For cross-origin images set `crossorigin="anonymous"` and serve the appropriate CORS headers. Centered cover and contain are mapped automatically. For custom positioning pass `sourceRect` as a function returning the full texture's viewport `[left, top, width, height]` in CSS pixels.
 
+## Interaction
+
+Hover changes only the reflection. A mouse press grows the control by at most 2.5 CSS pixels on its long side before directional stretch. Pulling beyond the hit area relaxes it. Touch keeps the larger press and spring return, with resistance on very long pulls.
+
+WebGL surfaces in the same scene can all connect. The default `joinWidth` of 4 smooths the seam at contact. A full CSS pixel of space keeps the silhouettes separate. Increase it for a wider bridge, or set it to zero for a hard edge where surfaces meet. The value controls smoothing width, so it does not equal the gap that will trigger a connection.
+
 ## API
 
 - `glass({ root, selector })` defaults to descendants of `document.body` matching `[data-glass]`. Scope the root to your toolbar or panel in large apps.
 - `surface(element, options)` from `relative-glass/lite` attaches directly to one element.
 - `data-glass-static` disables motion on one surface. Use it on wrappers that need native scrolling or contain draggable inputs. `interactive: false` applies this to the group.
-- `data-glass-no-hover` or `hover: false` disables mouse lift. Interactive surfaces use the host transform and its `::after` while lifting. Put your own transforms on a wrapper.
+- `data-glass-no-hover` or `hover: false` disables the mouse highlight. Hover uses only `::after` and leaves the surface geometry unchanged. Press and drag use the host transform. Put your own transforms on a wrapper.
 - `scene.update({ radius, blur, tint })` changes appearance. Dimensions are CSS pixels. The full entry also accepts optical settings such as `regular` (0 clear through 1 frosted) and `joinWidth`. See the [types](src/index.d.ts).
 - `scene.measure()` realigns after custom layout changes. `scene.refresh()` rescans the background and uploads changed pixels. Call it after changing background visibility or drawing a canvas. Video uploads follow decoded frames where supported.
 - `scene.mode` reports the selected renderer. `scene.destroy()` releases listeners, observers and renderer resources. The stylesheet continues to style elements marked with `data-glass`.

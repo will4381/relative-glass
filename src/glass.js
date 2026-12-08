@@ -49,7 +49,10 @@ vec3 field(vec2 p,out vec4 nearest,out vec4 finish,out float frost,out float opt
     float separation=length(max(delta,0.))+min(max(delta.x,delta.y),0.)-radius;
     float size=min(min(nearest.z,nearest.w),min(boxes[i].z,boxes[i].w));
     float reach=max(.001,min(joinWidth,size*1.65));
-    float gate=1.-smoothstep(.27,.50,separation/min(reach,max(.001,size*.90)));
+    // At the midpoint a smooth union fills k/4 pixels on either side.
+    // Roll that contribution off over the final fraction of the gap.
+    // The default 4px blend connects only at subpixel separation.
+    float gate=1.-smoothstep(0.,.32*reach,separation);
     float k=max(.001,reach*gate);
     float h=clamp(.5+.5*(b.z-a.z)/k,0.,1.);
     envelope=mix(other,envelope,h);
@@ -413,7 +416,7 @@ export const defaults = {
   blur: 2.1,
   dispersion: 0,
   shine: 1,
-  joinWidth: 40,
+  joinWidth: 4,
   regular: 0,
   darkness: 1,
   zoom: 1,

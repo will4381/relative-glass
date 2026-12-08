@@ -64,20 +64,20 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .glass-lifting::after {
+  [data-rg-highlight]::after {
     content: '';
     display: block;
     position: absolute;
     inset: 0;
     border-radius: inherit;
     pointer-events: none;
-    opacity: var(--rg-lift, 0);
+    opacity: 1;
     background: radial-gradient(
       ellipse 44px 24px at var(--rg-x) var(--rg-y),
-      #ffffff20,
+      #ffffff12,
       transparent
     );
-    box-shadow: 0 5px 13px #0002;
+    box-shadow: none;
     transition: none;
   }
 }

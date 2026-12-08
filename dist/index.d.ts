@@ -9,6 +9,7 @@ export interface Optics extends Appearance {
   shine?: number;
   dispersion?: number;
   zoom?: number;
+  /** Blend width in CSS pixels at contact. Defaults to 4. Use 0 for a hard union. */
   joinWidth?: number;
   dpr?: number;
 }

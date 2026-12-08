@@ -56,8 +56,23 @@ export function flexTarget(
   height = width,
   startX = width / 2,
   startY = height / 2,
+  mouse = false,
 ) {
   const long = Math.max(width, height, 1);
+  // A mouse click has no finger occluding the control. Keep the press
+  // small, resist pulls, and damp the return separately from touch.
+  if (mouse) {
+    const length = Math.hypot(dx, dy);
+    const gain = 2.5 / (42 + length);
+    return {
+      mouse: true,
+      x: dx * gain,
+      y: dy * gain,
+      lift: Math.min(0.04, 2.5 / long),
+      xx: ((Math.abs(dx) - Math.abs(dy)) * gain) / (2 * long),
+      glow: 0.22,
+    };
+  }
   const small = long < 120;
   const t = small ? 0 : fraction(Math.min(width, height));
   const threshold = small ? 2000 : 6000 + 18000 * t;
@@ -65,11 +80,10 @@ export function flexTarget(
     const inside =
       Math.min(span, Math.max(0, origin + delta)) -
       Math.min(span, Math.max(0, origin));
-    // Guard pathological off-window events from inverting the web matrix.
-    return Math.min(
-      0.45,
-      (Math.abs(delta) - 0.75 * Math.abs(inside)) / threshold,
-    );
+    const amount = (Math.abs(delta) - 0.75 * Math.abs(inside)) / threshold;
+    // Preserve the measured travel range. Soften unusually long pulls.
+    const excess = Math.max(0, amount - 0.06);
+    return amount - excess + excess / (1 + excess / 0.055);
   }
   const x = strain(dx, startX, width),
     y = strain(dy, startY, height);
@@ -86,7 +100,9 @@ export function flexTarget(
 // One spring family drives the four presentation values. Translation is
 // composed in scaled coordinates, as in CATransform3DTranslate after scale.
 export function flexPose(m, target, size, held, step) {
-  const [hz, z] = scaleSpring(size, held);
+  const [hz, z] = target.mouse
+    ? [held ? 7 : 5.5, 0.84]
+    : scaleSpring(size, held);
   const animate = (s, v) => step(s, held ? v : 0, hz, z);
   const xx = 1 + animate(m.sx, target.lift + target.xx);
   const yy = 1 + animate(m.sy, target.lift - target.xx);
@@ -121,21 +137,16 @@ export function flexQueue(wake) {
   };
 }
 
-// A small pointer lift independent of touch tracking. Compose it into the
-// same pose as the lens, so the hit target, glyph and glass stay aligned.
-export function pointerLift(el, wake, signal) {
-  const level = new Spring(),
-    x = new Spring(),
-    y = new Spring();
-  let box,
-    over = false,
-    u = 0,
-    v = 0,
-    shown = false;
-  const leave = () => {
-    if (!over) return;
-    over = false;
-    wake();
+// Hover is only light. It cannot move the hit box, change the distance
+// field, or schedule a spring or WebGL frame.
+export function pointerHighlight(el, signal) {
+  let box;
+  const clear = () => {
+    if (!box) return;
+    box = null;
+    el.removeAttribute('data-rg-highlight');
+    el.style.removeProperty('--rg-x');
+    el.style.removeProperty('--rg-y');
   };
   function move(e) {
     if (
@@ -144,68 +155,32 @@ export function pointerLift(el, wake, signal) {
       el.disabled ||
       el.hasAttribute('data-glass-no-hover')
     )
-      return leave();
-    if (!over) box = el.getBoundingClientRect();
-    const norm = (t) => Math.max(-1, Math.min(1, t * 2 - 1));
-    u = norm((e.clientX - box.left) / Math.max(1, box.width));
-    v = norm((e.clientY - box.top) / Math.max(1, box.height));
-    over = true;
-    wake();
+      return clear();
+    if (!box) {
+      box = el.getBoundingClientRect();
+      if (
+        e.clientX < box.left ||
+        e.clientX > box.right ||
+        e.clientY < box.top ||
+        e.clientY > box.bottom
+      )
+        return clear();
+      el.setAttribute('data-rg-highlight', '');
+    }
+    const percent = (p, n) =>
+      Math.round(100 * Math.max(0, Math.min(1, p / Math.max(1, n)))) + '%';
+    el.style.setProperty('--rg-x', percent(e.clientX - box.left, box.width));
+    el.style.setProperty('--rg-y', percent(e.clientY - box.top, box.height));
   }
-  const on = (target, event, fn) =>
-    target.addEventListener(event, fn, { passive: true, signal });
+  const on = (target, type, fn) =>
+    target.addEventListener(type, fn, { passive: true, signal });
   for (const event of ['pointerenter', 'pointermove', 'pointerup'])
     on(el, event, move);
   for (const event of ['pointerleave', 'pointercancel', 'pointerdown'])
-    on(el, event, leave);
-  on(window, 'blur', leave);
-  on(document, 'visibilitychange', leave);
-  const clear = () => {
-    if (!shown) return;
-    el.classList.remove('glass-lifting');
-    for (const k of ['--rg-x', '--rg-y', '--rg-lift'])
-      el.style.removeProperty(k);
-    shown = false;
-  };
+    on(el, event, clear);
+  on(window, 'blur', clear);
+  on(document, 'visibilitychange', clear);
   signal?.addEventListener('abort', clear, { once: true });
-  return (pose, dt, blocked) => {
-    if (!over && !shown) return false;
-    const active = over && !blocked;
-    const step = (s, t) => s.step(t, dt, 5.5, 0.84);
-    const a = step(level, active ? 1 : 0),
-      dx = step(x, active ? u : 0),
-      dy = step(y, active ? v : 0);
-    if (!a && !active) {
-      x.snap(0);
-      y.snap(0);
-      clear();
-      return false;
-    }
-    const scale =
-      1 + a * Math.min(0.055, 3 / Math.max(1, box.width, box.height));
-    pose.xx *= scale;
-    pose.yy *= scale;
-    pose.px += dx * 1.35;
-    pose.py += dy * 1.35 - a * 0.8;
-    if (!shown) el.classList.add('glass-lifting');
-    shown = true;
-    const set = (k, n, suffix = '') => {
-      const value = n.toFixed(3) + suffix;
-      if (el.style.getPropertyValue(k) !== value)
-        el.style.setProperty(k, value);
-    };
-    set('--rg-lift', a);
-    set('--rg-x', 50 + dx * 38, '%');
-    set('--rg-y', 28 + dy * 24, '%');
-    return !!(
-      level.v ||
-      x.v ||
-      y.v ||
-      a !== +active ||
-      dx !== (active ? u : 0) ||
-      dy !== (active ? v : 0)
-    );
-  };
 }
 
 // Reusable anchored feedback for ordinary HTML controls. Leaves the native
@@ -232,6 +207,7 @@ export function bindFlex(
     pose = { xx: 1, yy: 1, px: 0, py: 0 },
     dx = 0,
     dy = 0,
+    mouse = false,
     cancel = false,
     down = false,
     pending = false;
@@ -242,23 +218,14 @@ export function bindFlex(
   };
   const savedTransform = el.style.getPropertyValue('transform');
   const hadFlex = el.classList.contains('flexible');
-  const lift = hover
-    ? pointerLift(
-        el,
-        () => {
-          if (!rect) rect = el.getBoundingClientRect();
-          wake();
-        },
-        abort.signal,
-      )
-    : null;
+  if (hover) pointerHighlight(el, abort.signal);
   function tick(now) {
     raf = 0;
     // The closed-form spring remains stable across missed frames. Clipping
     // each step to 40 ms stretched the rebound on busy or low-rate devices.
     const dt = last ? Math.max(0, (now - last) / 1000) : 1 / 60;
     last = now;
-    const tracking = down || pending;
+    const tracking = (down || pending) && !(mouse && cancel);
     pending = false;
     const target = flexTarget(
       dx,
@@ -267,6 +234,7 @@ export function bindFlex(
       rect.height,
       x - rect.left,
       y - rect.top,
+      mouse,
     );
     let moving = false;
     pose = flexPose(
@@ -280,10 +248,9 @@ export function bindFlex(
         return next;
       },
     );
-    if (lift?.(pose, dt, tracking || motion.matches)) moving = true;
     const { px, py, xx, xy, yy } = pose;
     el.style.transform = 'matrix(' + [xx, xy, xy, yy, px, py].join(',') + ')';
-    el.style.setProperty('--glow', down ? target.glow : 0);
+    el.style.setProperty('--glow', down && tracking ? target.glow : 0);
     el.style.setProperty('--gx', x + dx - rect.left - px + 'px');
     el.style.setProperty('--gy', y + dy - rect.top - py + 'px');
     const clamp = (v, lo, hi) => Math.max(lo, Math.min(v, hi));
@@ -301,8 +268,10 @@ export function bindFlex(
     if (moving || (tracking && !down)) wake();
     else {
       last = 0;
-      if (!down && xx === 1 && yy === 1 && !px && !py)
-        el.style.removeProperty('transform');
+      if (!tracking && xx === 1 && yy === 1 && !px && !py) {
+        if (savedTransform) el.style.setProperty('transform', savedTransform);
+        else el.style.removeProperty('transform');
+      }
     }
   }
   function begin(e) {
@@ -317,6 +286,7 @@ export function bindFlex(
       width,
       height,
     );
+    mouse = e.pointerType === 'mouse';
     id = e.pointerId;
     x = e.clientX;
     y = e.clientY;

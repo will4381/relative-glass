@@ -28,6 +28,26 @@ try{
  check(!layer.hidden&&!el.classList.contains('glass-fallback'),'GPU handoff')
  const other=el.cloneNode(true);other.className='';root.append(other)
  check(await until(()=>other.classList.contains('glass-host')&&!other.classList.contains('glass-fallback')),'dynamic group')
+ // Match the playground pill and icon at a 10px gap. Inspect the shader
+ // alpha between them, including after a mouse hover at the facing edge.
+ root.style.cssText='display:flex;gap:10px;position:relative'
+ el.style.cssText='width:146px;height:50px;flex:none'
+ other.style.cssText='width:50px;height:50px;flex:none'
+ scene.update({regular:1})
+ await wait()
+ const gapAlpha=()=>{
+   const a=el.getBoundingClientRect(),b=other.getBoundingClientRect(),c=layer.getBoundingClientRect()
+   const gl=layer.getContext('webgl2'),rgba=new Uint8Array(4)
+   gl.readPixels(Math.floor(((a.right+b.left)/2-c.left)*layer.width/c.width),Math.floor((c.bottom-a.top-a.height/2)*layer.height/c.height),1,1,gl.RGBA,gl.UNSIGNED_BYTE,rgba)
+   return rgba[3]
+ }
+ const box=el.getBoundingClientRect()
+ el.dispatchEvent(new PointerEvent('pointerenter',{pointerType:'mouse',clientX:box.right-2,clientY:box.top+25}))
+ await wait()
+ check(el.getBoundingClientRect().width===box.width&&gapAlpha()<90,'mouse hover keeps a clear gap')
+ el.dispatchEvent(new PointerEvent('pointerleave',{pointerType:'mouse'}))
+ root.style.gap='0px';scene.measure()
+ check(await until(()=>gapAlpha()>220),'touching surfaces join')
  scene.update({radius:13,tint:[1,.5,.1,.65]})
  check(other.style.borderRadius==='13px'&&other.style.getPropertyValue('--glass-wash'),'update reaches both modes')
  const ext=layer.getContext('webgl2').getExtension('WEBGL_lose_context')
