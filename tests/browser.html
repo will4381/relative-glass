@@ -51,6 +51,7 @@ try{
  const page=document.createElement('div')
  page.setAttribute('data-glass-background','')
  page.style.cssText='position:fixed;inset:0;overflow:auto'
+ page.style.background='linear-gradient(90deg, black 0%, white 20%, black 40%, white 60%, black 80%, white 100%)'
  page.textContent='Scrolling HTML'
  root.before(page)
  const portable=glass({root,render:'layer'})
@@ -59,7 +60,21 @@ try{
  portable.destroy()
  check(!page.style.filter&&!document.querySelector('feDisplacementMap'),'layer cleanup')
  const live=glass({root})
- check(await until(()=>['layer','backdrop'].includes(live.mode)),'automatic DOM routing')
+ check(await until(()=>['layer','backdrop','webgl'].includes(live.mode)),'automatic DOM routing')
+ if(/AppleWebKit/.test(navigator.userAgent)&&!/(Chrome|Chromium|Edg)\//.test(navigator.userAgent)){
+   check(live.mode==='webgl','WebKit uses the HTML sampler')
+   const canvas=root.querySelector('canvas'),gl=canvas.getContext('webgl2')
+   const read=()=>{
+     const a=new Uint8Array(canvas.width*canvas.height*4)
+     gl.readPixels(0,0,canvas.width,canvas.height,gl.RGBA,gl.UNSIGNED_BYTE,a)
+     return a
+   }
+   live.update({bend:0});await wait();const flat=read()
+   live.update({bend:42})
+   check(await until(()=>read().some((v,i)=>Math.abs(v-flat[i])>4)),'bending changes actual WebGL pixels')
+   const before=read();page.style.background='red'
+   check(await until(()=>read().some((v,i)=>Math.abs(v-before[i])>15)),'background repaint reaches the lens')
+ }
  live.destroy();page.remove()
  document.title='Passed package checks'
 }catch(e){out.textContent+=e.stack;document.title='Failed '+e.message}

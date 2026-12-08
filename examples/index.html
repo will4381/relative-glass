@@ -84,7 +84,7 @@ function mount(){
  status()
 }
 function status(){
- const value={webgl:'WebGL 2 · Full refraction',backdrop:'Live DOM · Refraction',layer:'Layer · Refraction',css:'CSS · Blur only'}[scene.mode]
+ const value={webgl:source.hidden?'WebGL 2 · HTML refraction':'WebGL 2 · Full refraction',backdrop:'Live DOM · Refraction',layer:'Layer · Refraction',css:'CSS · Blur only'}[scene.mode]
  if($('mode').value!==value)$('mode').value=value
 }
 new MutationObserver(status).observe(root,{subtree:true,attributes:true,attributeFilter:['class','hidden','style']})

@@ -31,16 +31,17 @@ Try **Scrolling HTML** in the playground and scroll the words behind the buttons
 
 | `scene.mode` | What happens | Total gzip |
 | --- | --- | ---: |
-| `css` | Immediate blur and tint, also used for fallback | 7,220 B initial |
-| `backdrop` | A local SVG displacement map bends live content behind each control in Chromium | 9,780 B |
-| `layer` | An SVG filter bends a separate HTML background under the controls | 9,780 B |
-| `webgl` | The full shader samples an image, canvas or video and merges neighboring surfaces | 16,984 B |
+| `css` | Immediate blur and tint, also used for fallback | 7,893 B initial |
+| `backdrop` | A local SVG displacement map bends live content behind each control in Chromium | 10,453 B |
+| `layer` | An SVG filter bends a separate HTML background under the controls | 10,453 B |
+| `webgl` | The full shader samples an image, canvas or video and merges neighboring surfaces | 17,657 B |
+| `webgl` on WebKit with an HTML background | The same shader samples a locally painted crop of the background | 20,008 B |
 
 The stylesheet alone is **757 B**. Import `glass` from `relative-glass/lite` for CSS and spring interactions in **4,025 B** total. Sizes include CSS and shared code, summed per file at gzip level 9. The default entry loads each renderer on demand.
 
 ### Scrolling pages
 
-For a portable layout, keep scrolling content in a separate background immediately before the toolbar. This gives engines that skip SVG backdrop filters a layer they can filter directly. The background stays interactive.
+For a portable layout, keep scrolling content in a separate background immediately before the toolbar. This gives Safari a defined region to sample. The background stays interactive.
 
 ```html
 <main data-glass-background style="position:fixed;inset:0;overflow:auto">
@@ -57,9 +58,13 @@ const scene = glass({ root: document.querySelector('#toolbar') })
 
 A fixed, viewport-filling background can also be discovered without the attribute. Put it immediately before the root or first inside it. Keep controls outside that layer. Use one scene per background and avoid existing filters on it. The layer path temporarily owns its CSS filter, which can create a stacking context. A large scrolling layer can cost more to composite.
 
-The DOM paths generate small maps of the lens shape locally. They do not screenshot the page, serialize its content, request screen access or upload pixels. Identical shapes share maps. Only WebGL has the full lighting model and liquid bridges. SVG support varies by engine. The live backdrop path conservatively targets Chromium because other engines may accept the CSS and skip displacement. The layer path is intended for Safari and Firefox too. Check your target devices. A restrictive CSP must allow PNG data URLs in `img-src` for these maps.
+**Safari and iOS.** Use Automatic with the layout above. WebKit can accept an SVG filter without visibly bending a scrolling layer. Automatic now paints the area around the controls into a local texture and passes it to WebGL. The original scrolling element stays untouched. Scroll events coalesce into a frame and spring motion reuses the texture. No pixels leave the device.
 
-Use `render: 'backdrop'` to skip media discovery and prefer the live backdrop, `render: 'layer'` to request the separate layer, or `render: 'css'` to disable refraction. Without a usable path the controls retain CSS styling. If your page contains content over a wallpaper, select the DOM path to include that content in the lens.
+The HTML sampler approximates ordinary text, solid fills, simple linear gradients, borders and readable media. It cannot reproduce arbitrary CSS, stacking, pseudo-elements, embedded documents or animations exactly. Keep this layer simple. Inputs, editable regions and subtrees marked `data-glass-private` are omitted. Unreadable media and unsupported background images can trigger CSS fallback. Call `scene.refresh()` after custom canvas or media changes. For exact source pixels, supply a readable image, canvas or video directly.
+
+**Other engines.** Chromium keeps the live SVG backdrop path. Firefox can use the separate SVG layer filter. These paths share lens maps for identical shapes. A restrictive CSP must allow PNG data URLs in `img-src` for these maps. Only WebGL supplies the full lighting model and liquid bridges.
+
+Use `render: 'backdrop'` to skip media discovery and prefer the live backdrop, `render: 'layer'` to request the separate layer, or `render: 'css'` to disable refraction. Without a usable path the controls retain CSS styling. On Safari, keep Automatic selected and pass `source: null` if a decorative wallpaper would otherwise take precedence over your marked HTML background.
 
 ## Refract an image
 

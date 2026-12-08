@@ -1,6 +1,21 @@
 import { attachDOM, attachDOMScene } from './dom.js';
 import { bindFlex, flexQueue } from './motion.js';
 
+export function compact(shapes) {
+  if (!shapes.length || shapes.length > 6) return false;
+  let l = Infinity,
+    t = Infinity,
+    r = -Infinity,
+    b = -Infinity;
+  for (const [x, y, w, h] of shapes) {
+    l = Math.min(l, x - w / 2);
+    t = Math.min(t, y - h / 2);
+    r = Math.max(r, x + w / 2);
+    b = Math.max(b, y + h / 2);
+  }
+  return (r - l) * (b - t) < 48000;
+}
+
 // One renderer per stacking context. New matching elements automatically
 // share the same distance field, including during transitions and scrolling.
 export function createScene(
@@ -15,6 +30,8 @@ export function createScene(
     ...options
   } = {},
   load,
+  page,
+  webkit = false,
 ) {
   if (!source || render === 'css' || typeof ResizeObserver === 'undefined')
     return attachDOMScene(root, { ...options, selector, interactive, hover });
@@ -26,9 +43,14 @@ export function createScene(
   layer.hidden = true;
   layer.setAttribute('data-rg-layer', '');
   // With a backdrop inside the root, paint above it and below later controls.
-  if (source.parentElement === root && source.after) {
+  const anchor = page || source;
+  if (webkit) layer.style.zIndex = '0';
+  if (
+    (anchor.parentElement === root || root.contains?.(anchor)) &&
+    anchor.after
+  ) {
     layer.style.zIndex = '0';
-    source.after(layer);
+    anchor.after(layer);
   } else root.prepend(layer);
   const oldIsolation = root.style.isolation;
   root.style.isolation = 'isolate';
@@ -56,10 +78,15 @@ export function createScene(
     dirty = true;
     schedule();
   }
-  const ro = new ResizeObserver(measure);
+  const ro = new ResizeObserver(page ? invalidate : measure);
   ro.observe(root);
   function sync() {
     const live = new Set(root.querySelectorAll(selector));
+    if (
+      page &&
+      (live.size !== items.size || [...live].some((el) => !items.has(el)))
+    )
+      pageDirty = true;
     for (const [el, entry] of items)
       if (
         !live.has(el) ||
@@ -108,8 +135,39 @@ export function createScene(
       !(s instanceof HTMLVideoElement && !s.videoWidth)
     );
   }
-  let blocked = false;
+  let blocked = false,
+    paint,
+    pageDirty = !!page;
+  function invalidate() {
+    pageDirty = true;
+    measure();
+  }
+  function paintPage() {
+    pageDirty = false;
+    try {
+      const rect = paint(source, page, items.keys());
+      if (!rect) {
+        ok = false;
+        return;
+      }
+      sourceRect = rect;
+      engine.upload(source);
+      ok = engine.ready;
+      blocked = false;
+    } catch (error) {
+      // A tainted canvas must be reset before a later same-origin paint.
+      source.width = 0;
+      ok = false;
+      if (!blocked)
+        console.warn('Glass is using CSS for this background', error);
+      blocked = true;
+    }
+  }
   function refresh() {
+    if (page) {
+      invalidate();
+      return;
+    }
     if (!engine || !source || !aliveSource(source)) return;
     dirty = true;
     try {
@@ -127,6 +185,7 @@ export function createScene(
   function draw(now) {
     frame = 0;
     clock.flush(now);
+    if (pageDirty && paint && engine?.ready && !reduced.matches) paintPage();
     const fallback = !ok || reduced.matches,
       shapes = [];
     // The flex matrix is axis aligned and centered. Recover neutral geometry
@@ -220,7 +279,10 @@ export function createScene(
         lastFallback = true;
       } else {
         try {
-          if (shapes.length === 1) engine.draw(shapes, map);
+          // A small toolbar fits one local drawing buffer. This also avoids
+          // retaining a full-screen transparent surface on mobile WebKit.
+          if (shapes.length === 1 || (webkit && compact(shapes)))
+            engine.draw(shapes, map);
           else engine.drawScene(shapes, map, innerWidth, innerHeight);
         } catch (error) {
           ok = false;
@@ -248,7 +310,11 @@ export function createScene(
     if (dead || reduced.matches || engine || loading) return;
     loading = true;
     try {
-      const Renderer = await load();
+      const [Renderer, painter] = await Promise.all([
+        load(),
+        page ? import('./paint.js') : null,
+      ]);
+      paint = painter?.paint;
       if (dead || reduced.matches) return;
       engine = new Renderer(layer, {
         retain: true,
@@ -256,6 +322,7 @@ export function createScene(
         ...options,
       });
       engine.onstate = (ready) => {
+        if (page && ready) pageDirty = true;
         ok = ready && !!engine.source;
         schedule();
       };
@@ -280,9 +347,28 @@ export function createScene(
       'class',
     ],
   });
-  listen(window, 'resize', measure);
-  listen(window, 'scroll', measure, true);
+  const layout = page ? invalidate : measure;
+  listen(window, 'resize', layout);
+  listen(window, 'scroll', layout, true);
+  if (window.visualViewport) {
+    listen(window.visualViewport, 'resize', layout);
+    listen(window.visualViewport, 'scroll', layout);
+  }
+  let content;
+  if (page) {
+    content = new MutationObserver(invalidate);
+    content.observe(page, {
+      subtree: true,
+      attributes: true,
+      childList: true,
+      characterData: true,
+    });
+    ro.observe(page);
+    listen(page, 'load', invalidate, true);
+    if (document.fonts) listen(document.fonts, 'loadingdone', invalidate);
+  }
   listen(reduced, 'change', () => {
+    if (page) invalidate();
     initialize();
     schedule();
   });
@@ -301,7 +387,7 @@ export function createScene(
       active = Math.max(0, active - 1);
       measure();
     });
-  if (source instanceof Element) {
+  if (!page && source instanceof Element) {
     ro.observe(source);
     listen(source, 'load', refresh);
     listen(source, 'loadeddata', refresh);
@@ -335,7 +421,7 @@ export function createScene(
       return !ok || lastFallback || reduced.matches ? 'css' : 'webgl';
     },
     refresh,
-    measure,
+    measure: layout,
     update(values) {
       Object.assign(options, values);
       if (engine) Object.assign(engine.options, values);
@@ -346,10 +432,13 @@ export function createScene(
       dead = true;
       if (videoFrame != null) source.cancelVideoFrameCallback(videoFrame);
       observer.disconnect();
+      content?.disconnect();
       ro.disconnect();
       abort.abort();
       cancelAnimationFrame(frame);
       for (const entry of items.values()) entry.release();
+      items.clear();
+      if (page) source.width = 0;
       engine?.destroy();
       layer.remove();
       root.style.isolation = oldIsolation;

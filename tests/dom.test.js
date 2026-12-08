@@ -240,3 +240,131 @@ test('single surface exposes CSS mode and releases its inline styles', () => {
   control.destroy();
   assert.equal(el.style.getPropertyValue('border-radius'), '');
 });
+
+test('automatic WebKit scene uploads the HTML crop, coalesces scroll, sleeps and tears down', async (t) => {
+  const { glass } = await import('relative-glass');
+  const { engine, calls } = instrument(Glass);
+  const win = { ...element(), removeEventListener() {} };
+  const box = {
+    left: 0,
+    top: 0,
+    right: 390,
+    bottom: 844,
+    width: 390,
+    height: 844,
+  };
+  const page = {
+    ...element(),
+    tagName: 'MAIN',
+    matches: () => false,
+    querySelector: () => null,
+    hasAttribute: (k) => k === 'data-glass-background',
+    getBoundingClientRect: () => box,
+    childNodes: [],
+    offsetWidth: 390,
+    offsetHeight: 844,
+  };
+  const button = {
+    ...element(),
+    getBoundingClientRect: () => ({
+      left: 130,
+      top: 400,
+      right: 260,
+      bottom: 444,
+      width: 130,
+      height: 44,
+    }),
+  };
+  const root = {
+    ...element(),
+    previousElementSibling: page,
+    querySelector: () => null,
+    querySelectorAll: () => [button],
+  };
+  const frames = new Map();
+  let id = 0;
+  function tick() {
+    const work = [...frames.values()];
+    frames.clear();
+    for (const fn of work) fn(performance.now());
+  }
+  class Observer {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  const ctx = new Proxy(
+    { globalAlpha: 1 },
+    { get: (obj, key) => obj[key] ?? (() => {}) },
+  );
+  const canvases = [];
+  install(t, {
+    navigator: { userAgent: 'AppleWebKit/605.1 Version/26 Safari/605.1' },
+    window: win,
+    innerWidth: 390,
+    innerHeight: 844,
+    devicePixelRatio: 2,
+    document: {
+      body: page,
+      documentElement: page,
+      createRange: () => ({}),
+      createElement: () => {
+        const c = {
+          ...element(),
+          removeEventListener() {},
+          getContext: (type) => (type === '2d' ? ctx : engine.gl),
+        };
+        canvases.push(c);
+        return c;
+      },
+    },
+    DOMMatrix: class {
+      a = 1;
+      b = 0;
+      c = 0;
+      d = 1;
+      is2D = true;
+    },
+    Element: class {},
+    HTMLImageElement: class {},
+    HTMLVideoElement: class {},
+    ResizeObserver: Observer,
+    MutationObserver: Observer,
+    matchMedia: () => ({ ...element(), matches: false }),
+    requestAnimationFrame: (fn) => {
+      frames.set(++id, fn);
+      return id;
+    },
+    cancelAnimationFrame: (k) => frames.delete(k),
+    getComputedStyle: () => ({
+      filter: 'none',
+      opacity: '1',
+      transform: 'none',
+      backgroundColor: 'white',
+      backgroundImage: 'none',
+      borderTopLeftRadius: '22px',
+      overflowX: 'auto',
+      overflowY: 'auto',
+    }),
+  });
+  calls.length = 0;
+  const scene = glass({ root, interactive: false });
+  assert.equal(scene.mode, 'css');
+  for (let i = 0; i < 50 && scene.mode !== 'webgl'; i++) {
+    tick();
+    await new Promise((r) => setTimeout(r, 4));
+  }
+  tick();
+  assert.equal(scene.mode, 'webgl');
+  assert.equal(canvases[1].hidden, false);
+  const uploads = () => calls.filter((c) => c.op === 'texImage2D').length;
+  assert.equal(uploads(), 1);
+  for (let i = 0; i < 20; i++) win.fire('scroll');
+  tick();
+  tick();
+  assert.equal(uploads(), 2);
+  assert.equal(frames.size, 0);
+  scene.destroy();
+  assert.equal(canvases[0].width, 0);
+  assert.ok(!button.classList.contains('glass-host'));
+});
