@@ -1,0 +1,37 @@
+{
+  "name": "relative-glass",
+  "version": "0.1.0",
+  "description": "Spring-driven glass controls for the web with optional refraction and CSS fallbacks.",
+  "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/will4381/relative-glass.git"
+  },
+  "sideEffects": [
+    "**/*.css"
+  ],
+  "files": [
+    "dist"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./lite": {
+      "types": "./dist/lite.d.ts",
+      "default": "./dist/lite.js"
+    },
+    "./style.css": "./dist/style.css"
+  },
+  "scripts": {
+    "build": "node scripts/build.js && node scripts/offline.js",
+    "test": "node --test tests/*.test.js",
+    "demo": "python3 -m http.server 8080 --bind 127.0.0.1"
+  },
+  "devDependencies": {
+    "esbuild": "0.27.0"
+  }
+}

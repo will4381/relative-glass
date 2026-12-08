@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Relative Glass</title>
+<link rel="stylesheet" href="../dist/style.css">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#111636;color:white;font:16px/1.45 system-ui,sans-serif}
+#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
+main{min-height:100vh;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;padding:clamp(20px,5vw,72px)}
+header,footer,section{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header strong{letter-spacing:-.05em;font-size:22px}
+section{justify-content:center;gap:10px}
+button{font:inherit;color:inherit;cursor:pointer;min-height:48px;padding:0 20px;font-weight:550}
+#next{width:48px;padding:0;display:grid;place-items:center}
+footer{flex-wrap:wrap;font-size:14px;text-shadow:0 1px 4px #0008}
+label{display:flex;align-items:center;gap:6px;cursor:pointer}
+input{accent-color:white}
+</style>
+<canvas id="sky" aria-hidden="true"></canvas>
+<main>
+  <header><strong>Relative Glass</strong><label><input type="checkbox" id="lite"> CSS only</label></header>
+  <section aria-label="Glass controls">
+    <button data-glass id="material">Clear glass</button>
+    <button data-glass id="next" aria-label="Change background">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
+    </button>
+  </section>
+  <footer><span>Hold, pull and release. Tap the label to change the material.</span><output id="mode"></output></footer>
+</main>
+<script type="module">
+import { glass } from '../dist/index.js'
+const $=id=>document.getElementById(id)
+const root=document.querySelector('main'),source=$('sky'),ctx=source.getContext('2d')
+let scene,preset=0,palette=0
+const colors=[['#100e38','#3054cb','#f8897a','#f7c49d','#51266d'],['#091f34','#076578','#8ad1b9','#fff7bf','#15637a']]
+const materials=[
+  {name:'Clear glass',regular:0,tint:[0,0,0,0]},
+  {name:'Regular glass',regular:1,tint:[0,0,0,0]},
+  {name:'Tinted glass',regular:0,tint:[1,133/255,38/255,.65]}
+]
+function paint(){
+ const w=source.width=Math.round(innerWidth*Math.min(devicePixelRatio,2)),h=source.height=Math.round(innerHeight*Math.min(devicePixelRatio,2))
+ const c=colors[palette],gradient=ctx.createLinearGradient(0,0,w*.22,h)
+ c.forEach((color,i)=>gradient.addColorStop(i/4,color))
+ ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h)
+ for(let i=0;i<42;i++){
+   const t=i/41
+   ctx.beginPath();ctx.moveTo(-1,h*(.42+t*.34))
+   ctx.bezierCurveTo(w*.38,h*(.95-t*.28),w*.58,h*(.06+t*.44),w+1,h*(.28+t*.29))
+   ctx.strokeStyle=i%7?'#ffffff33':'#fff9';ctx.lineWidth=(i%7?1:2)*w/1100;ctx.stroke()
+ }
+ scene?.refresh()
+}
+function mount(){
+ scene?.destroy()
+ scene=glass({root,source,render:$('lite').checked?'css':'auto',...materials[preset]})
+ status()
+}
+function status(){$('mode').value=scene.mode==='webgl'?'WebGL 2':'CSS'}
+new MutationObserver(status).observe(root,{subtree:true,attributes:true,attributeFilter:['class','hidden']})
+$('material').onclick=()=>{preset=(preset+1)%materials.length;$('material').textContent=materials[preset].name;scene.update(materials[preset])}
+$('next').onclick=()=>{palette=1-palette;paint()}
+$('lite').onchange=mount
+addEventListener('resize',paint)
+paint();mount()
+</script>
+</html>

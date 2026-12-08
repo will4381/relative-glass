@@ -1,0 +1,94 @@
+:where([data-glass], .glass-host) {
+  border-radius: 999px;
+  color: inherit;
+}
+.glass-host {
+  position: relative;
+  background: transparent;
+  border: 0;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.glass-host.flexible {
+  transition: none;
+}
+:where([data-glass]:not(.glass-host)),
+.glass-host.glass-fallback {
+  background:
+    radial-gradient(
+      100px at var(--gx, 50%) var(--gy, 50%),
+      rgba(255, 255, 255, calc(0.18 * var(--glow, 0))),
+      transparent
+    ),
+    linear-gradient(155deg, #ffffff18, transparent 50%, #ffffff06),
+    linear-gradient(
+      var(--glass-wash, transparent),
+      var(--glass-wash, transparent)
+    ),
+    rgba(28, 34, 48, 0.27);
+  color: white;
+  -webkit-backdrop-filter: blur(var(--glass-blur, 14px)) saturate(140%);
+  backdrop-filter: blur(var(--glass-blur, 14px)) saturate(140%);
+  box-shadow:
+    inset 0.35px 0.8px 0.55px #ffffff85,
+    inset -0.3px -0.65px 0.65px #ffffff45,
+    0 2px 6px #0002,
+    0 6px 17px #06132c12;
+}
+@media (prefers-reduced-transparency: reduce) {
+  :where([data-glass]:not(.glass-host)),
+  .glass-host.glass-fallback {
+    background: #182030;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+
+.glass-host:focus {
+  outline: none;
+}
+.glass-host:focus-visible {
+  text-decoration: underline;
+  text-underline-offset: 0.22em;
+}
+.glass-host:focus-visible svg {
+  translate: 0 -2px;
+  filter: drop-shadow(0 2px 0 #007aff);
+}
+
+.glass-host:not(.flexible) {
+  touch-action: auto;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .glass-lifting::after {
+    content: '';
+    display: block;
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    pointer-events: none;
+    opacity: var(--rg-lift, 0);
+    background: radial-gradient(
+      ellipse 44px 24px at var(--rg-x) var(--rg-y),
+      #ffffff20,
+      transparent
+    );
+    box-shadow: 0 5px 13px #0002;
+    transition: none;
+  }
+}
+
+@supports not (
+  (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))
+) {
+  :where([data-glass]:not(.glass-host)),
+  .glass-host.glass-fallback {
+    background-color: #182030;
+  }
+}
+@media (forced-colors: active) {
+  .glass-host {
+    border: 1px solid ButtonText;
+  }
+}

@@ -1,0 +1,51 @@
+<!doctype html>
+<meta charset="utf-8"><title>Checking package</title>
+<link rel="stylesheet" href="../dist/style.css">
+<canvas width="400" height="200" style="position:fixed;inset:0"></canvas>
+<main><button data-glass>Test</button></main><pre></pre>
+<script type="module">
+import glass from '../dist/index.js'
+import lite,{surface} from '../dist/lite.js'
+const root=document.querySelector('main'),source=document.querySelector('canvas'),el=root.firstElementChild,out=document.querySelector('pre')
+const wait=()=>new Promise(r=>setTimeout(r,40))
+function check(ok,name){if(!ok)throw Error(name);out.textContent+='PASS '+name+'\n'}
+async function until(fn){for(let i=0;i<150;i++){if(fn())return true;await wait()}return false}
+try{
+ source.getContext('2d').fillRect(0,0,400,200)
+ const css=lite({root})
+ check(css.mode==='css'&&el.classList.contains('glass-fallback'),'lite')
+ css.destroy()
+ const one=surface(el,{radius:18});one.destroy()
+ check(!el.style.borderRadius&&!el.classList.contains('glass-host'),'single cleanup')
+ const forced=glass({root,source,render:'css'})
+ check(!root.querySelector('canvas')&&forced.mode==='css','forced CSS without a GPU layer')
+ forced.destroy()
+ const scene=glass({root,source})
+ check(el.classList.contains('glass-fallback'),'immediate CSS')
+ check(await until(()=>scene.mode==='webgl'),'shader linked')
+ const layer=root.querySelector('canvas')
+ check(!layer.hidden&&!el.classList.contains('glass-fallback'),'GPU handoff')
+ const other=el.cloneNode(true);other.className='';root.append(other)
+ check(await until(()=>other.classList.contains('glass-host')&&!other.classList.contains('glass-fallback')),'dynamic group')
+ scene.update({radius:13,tint:[1,.5,.1,.65]})
+ check(other.style.borderRadius==='13px'&&other.style.getPropertyValue('--glass-wash'),'update reaches both modes')
+ const ext=layer.getContext('webgl2').getExtension('WEBGL_lose_context')
+ if(ext){
+   ext.loseContext()
+   check(await until(()=>el.classList.contains('glass-fallback')&&layer.hidden),'context loss')
+   ext.restoreContext()
+   check(await until(()=>scene.mode==='webgl'&&!layer.hidden),'context restore')
+ }
+ other.remove();scene.destroy()
+ check(!root.querySelector('canvas')&&!el.classList.contains('glass-host')&&!el.style.borderRadius,'scene cleanup')
+ const old=HTMLCanvasElement.prototype.getContext
+ HTMLCanvasElement.prototype.getContext=function(type,...args){return type==='webgl2'?null:old.call(this,type,...args)}
+ const fallback=glass({root,source})
+ await new Promise(r=>setTimeout(r,300))
+ check(fallback.mode==='css'&&el.classList.contains('glass-fallback'),'no WebGL')
+ fallback.destroy();HTMLCanvasElement.prototype.getContext=old
+ const early=glass({root,source});early.destroy();await wait()
+ check(!root.querySelector('canvas')&&!el.classList.contains('glass-host'),'early unmount')
+ document.title='Passed package checks'
+}catch(e){out.textContent+=e.stack;document.title='Failed '+e.message}
+</script>
