@@ -24,7 +24,12 @@ export function createScene(
     'position:fixed;left:0;top:0;pointer-events:none;z-index:-1';
 
   layer.hidden = true;
-  root.prepend(layer);
+  layer.setAttribute('data-rg-layer', '');
+  // With a backdrop inside the root, paint above it and below later controls.
+  if (source.parentElement === root && source.after) {
+    layer.style.zIndex = '0';
+    source.after(layer);
+  } else root.prepend(layer);
   const oldIsolation = root.style.isolation;
   root.style.isolation = 'isolate';
   let engine,
@@ -103,14 +108,17 @@ export function createScene(
       !(s instanceof HTMLVideoElement && !s.videoWidth)
     );
   }
+  let blocked = false;
   function refresh() {
     if (!engine || !source || !aliveSource(source)) return;
     dirty = true;
     try {
       engine.upload(source);
+      blocked = false;
       ok = engine.ready;
     } catch (e) {
       ok = false;
+      blocked = true;
       console.warn('Glass backdrop unavailable', e);
     }
     schedule();
@@ -302,6 +310,24 @@ export function createScene(
       schedule();
     });
   }
+  // Decode-driven uploads avoid polling paused videos and duplicate frames.
+  let videoFrame;
+  if (source instanceof HTMLVideoElement) {
+    listen(source, 'seeked', refresh);
+    if (source.requestVideoFrameCallback) {
+      const next = () => {
+        if (dead) return;
+        if (!blocked && !reduced.matches && !document.hidden && items.size)
+          refresh();
+        videoFrame = source.requestVideoFrameCallback(next);
+      };
+      videoFrame = source.requestVideoFrameCallback(next);
+    } else
+      listen(source, 'timeupdate', () => {
+        if (!blocked && !reduced.matches && !document.hidden && items.size)
+          refresh();
+      });
+  }
   sync();
   requestAnimationFrame(() => setTimeout(initialize, 0));
   return {
@@ -318,6 +344,7 @@ export function createScene(
     },
     destroy() {
       dead = true;
+      if (videoFrame != null) source.cancelVideoFrameCallback(videoFrame);
       observer.disconnect();
       ro.disconnect();
       abort.abort();

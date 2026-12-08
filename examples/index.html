@@ -2,32 +2,52 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Relative Glass</title>
+<title>Relative Glass · Playground</title>
 <link rel="stylesheet" href="../dist/style.css">
 <style>
 *{box-sizing:border-box}
 body{margin:0;background:#111636;color:white;font:16px/1.45 system-ui,sans-serif}
-#sky{position:fixed;inset:0;width:100%;height:100%;pointer-events:none}
-main{min-height:100vh;min-height:100svh;display:grid;grid-template-rows:auto 1fr auto;padding:clamp(20px,5vw,72px)}
-header,footer,section{display:flex;align-items:center;justify-content:space-between;gap:14px}
-header strong{letter-spacing:-.05em;font-size:22px}
-section{justify-content:center;gap:10px}
-button{font:inherit;color:inherit;cursor:pointer;min-height:48px;padding:0 20px;font-weight:550}
-#next{width:48px;padding:0;display:grid;place-items:center}
-footer{flex-wrap:wrap;font-size:14px;text-shadow:0 1px 4px #0008}
-label{display:flex;align-items:center;gap:6px;cursor:pointer}
-input{accent-color:white}
+[hidden]{display:none!important}
+#sky,#page,main{position:fixed;inset:0;width:100%;height:100%}
+#sky{pointer-events:none}
+main{display:grid;grid-template-rows:auto 1fr auto;padding:clamp(18px,4vw,60px);pointer-events:none}
+header,footer,section,.options{display:flex;align-items:center;justify-content:space-between;gap:12px}
+header,footer,.options{flex-wrap:wrap}
+header strong{letter-spacing:-.05em;font-size:23px}
+header,footer{text-shadow:0 1px 5px #0008}
+.options,button,select{pointer-events:auto}
+select{font:500 14px system-ui;border:1px solid #fff4;border-radius:12px;color:white;background:#15182dd9;padding:10px 9px}
+label{display:grid;gap:4px;font-size:12px}
+section{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);white-space:nowrap;gap:10px}
+button{font:inherit;color:inherit;cursor:pointer;min-height:50px;padding:0 22px;font-weight:550}
+#next{width:50px;padding:0;display:grid;place-items:center}
+footer{grid-row:3;font-size:14px}
+output{font-weight:650;padding:6px 12px;background:#101125b8;border-radius:20px}
+#page{overflow:auto;overscroll-behavior:contain;background:linear-gradient(145deg,#072240,#14668c 45%,#dc674a);scrollbar-width:thin}
+#page.alt{background:linear-gradient(145deg,#131327,#4a39b8 45%,#e05493)}
+article{width:min(760px,96%);margin:auto;padding:35vh 0 65vh;transform:rotate(-7deg)}
+article div{font:800 clamp(55px,12vw,154px)/1 system-ui;letter-spacing:-.08em;border-top:2px solid #fffa;padding:.15em 0 .25em}
+article div:nth-child(even){text-align:right;color:#ffdc8c}
+@media(max-width:560px){header{align-content:start}.options{width:100%}footer{align-content:end}.options label{flex:1}.options select{width:100%}}
 </style>
+<div id="page" data-glass-background hidden tabindex="0" aria-label="Scrollable HTML background">
+  <article><div>Refraction</div><div>01 / Light</div><div>Relative</div><div>02 / Form</div><div>Surface</div><div>03 / Motion</div><div>Glass</div><div>04 / Color</div></article>
+</div>
 <canvas id="sky" aria-hidden="true"></canvas>
 <main>
-  <header><strong>Relative Glass</strong><label><input type="checkbox" id="lite"> CSS only</label></header>
+  <header><strong>Relative Glass</strong>
+    <div class="options">
+      <label>Background<select id="background"><option value="sky">Canvas</option><option value="page">Scrolling HTML</option></select></label>
+      <label>Rendering<select id="render"><option value="auto">Automatic</option><option value="backdrop">Live backdrop</option><option value="layer">Layer filter</option><option value="css">CSS only</option></select></label>
+    </div>
+  </header>
   <section aria-label="Glass controls">
     <button data-glass id="material">Clear glass</button>
-    <button data-glass id="next" aria-label="Change background">
+    <button data-glass id="next" aria-label="Change colors">
       <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h15m-6-6 6 6-6 6"/></svg>
     </button>
   </section>
-  <footer><span>Hold, pull and release. Tap the label to change the material.</span><output id="mode"></output></footer>
+  <footer><span id="hint"></span><output id="mode" aria-live="polite"></output></footer>
 </main>
 <script type="module">
 import { glass } from '../dist/index.js'
@@ -42,27 +62,35 @@ const materials=[
 ]
 function paint(){
  const w=source.width=Math.round(innerWidth*Math.min(devicePixelRatio,2)),h=source.height=Math.round(innerHeight*Math.min(devicePixelRatio,2))
- const c=colors[palette],gradient=ctx.createLinearGradient(0,0,w*.22,h)
- c.forEach((color,i)=>gradient.addColorStop(i/4,color))
+ let gradient=ctx.createLinearGradient(0,0,w*.22,h)
+ colors[palette].forEach((color,i)=>gradient.addColorStop(i/4,color))
  ctx.fillStyle=gradient;ctx.fillRect(0,0,w,h)
  for(let i=0;i<42;i++){
    const t=i/41
    ctx.beginPath();ctx.moveTo(-1,h*(.42+t*.34))
-   ctx.bezierCurveTo(w*.38,h*(.95-t*.28),w*.58,h*(.06+t*.44),w+1,h*(.28+t*.29))
-   ctx.strokeStyle=i%7?'#ffffff33':'#fff9';ctx.lineWidth=(i%7?1:2)*w/1100;ctx.stroke()
+   ctx.bezierCurveTo(w*.38,h*(.95-t*.28),w*.58,h*(.06+t*.44),w+1,h*(.28+t*.41))
+   ctx.strokeStyle=i%7?'#ffffff44':'#fff9';ctx.lineWidth=(i%7?1:2)*w/1100;ctx.stroke()
  }
  scene?.refresh()
 }
 function mount(){
  scene?.destroy()
- scene=glass({root,source,render:$('lite').checked?'css':'auto',...materials[preset]})
+ const html=$('background').value==='page'
+ source.hidden=html
+ $('page').hidden=!html
+ $('hint').textContent=html?'Scroll the words behind the buttons. Tap the material to change it.':'Hold, pull and release. Tap the material to change it.'
+ // No source is passed. Auto discovers the canvas or uses the live page.
+ scene=glass({root,render:$('render').value,...materials[preset]})
  status()
 }
-function status(){$('mode').value=scene.mode==='webgl'?'WebGL 2':'CSS'}
-new MutationObserver(status).observe(root,{subtree:true,attributes:true,attributeFilter:['class','hidden']})
+function status(){
+ const value={webgl:'WebGL 2 · Full refraction',backdrop:'Live DOM · Refraction',layer:'Layer · Refraction',css:'CSS · Blur only'}[scene.mode]
+ if($('mode').value!==value)$('mode').value=value
+}
+new MutationObserver(status).observe(root,{subtree:true,attributes:true,attributeFilter:['class','hidden','style']})
 $('material').onclick=()=>{preset=(preset+1)%materials.length;$('material').textContent=materials[preset].name;scene.update(materials[preset])}
-$('next').onclick=()=>{palette=1-palette;paint()}
-$('lite').onchange=mount
+$('next').onclick=()=>{palette=1-palette;$('page').classList.toggle('alt',!!palette);paint()}
+$('render').onchange=$('background').onchange=mount
 addEventListener('resize',paint)
 paint();mount()
 </script>

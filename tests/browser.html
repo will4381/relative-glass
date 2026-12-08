@@ -20,7 +20,8 @@ try{
  const forced=glass({root,source,render:'css'})
  check(!root.querySelector('canvas')&&forced.mode==='css','forced CSS without a GPU layer')
  forced.destroy()
- const scene=glass({root,source})
+ source.setAttribute('data-glass-source','')
+ const scene=glass({root})
  check(el.classList.contains('glass-fallback'),'immediate CSS')
  check(await until(()=>scene.mode==='webgl'),'shader linked')
  const layer=root.querySelector('canvas')
@@ -46,6 +47,20 @@ try{
  fallback.destroy();HTMLCanvasElement.prototype.getContext=old
  const early=glass({root,source});early.destroy();await wait()
  check(!root.querySelector('canvas')&&!el.classList.contains('glass-host'),'early unmount')
+ source.removeAttribute('data-glass-source')
+ const page=document.createElement('div')
+ page.setAttribute('data-glass-background','')
+ page.style.cssText='position:fixed;inset:0;overflow:auto'
+ page.textContent='Scrolling HTML'
+ root.before(page)
+ const portable=glass({root,render:'layer'})
+ check(await until(()=>portable.mode==='layer'),'background layer selected')
+ check(page.style.filter.includes('rg-page')&&document.querySelector('feDisplacementMap'),'displacement installed')
+ portable.destroy()
+ check(!page.style.filter&&!document.querySelector('feDisplacementMap'),'layer cleanup')
+ const live=glass({root})
+ check(await until(()=>['layer','backdrop'].includes(live.mode)),'automatic DOM routing')
+ live.destroy();page.remove()
  document.title='Passed package checks'
 }catch(e){out.textContent+=e.stack;document.title='Failed '+e.message}
 </script>

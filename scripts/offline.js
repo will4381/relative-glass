@@ -4,8 +4,9 @@ const read = (p) => readFileSync(p, 'utf8');
 const moduleURL = (name) =>
   'data:text/javascript;base64,' +
   Buffer.from(
-    read('dist/' + name + '.js').replace(/\.\/(chunk|glass)\.js/g, (_, dep) =>
-      moduleURL(dep),
+    read('dist/' + name + '.js').replace(
+      /\.\/(chunk|glass|live)\.js/g,
+      (_, dep) => moduleURL(dep),
     ),
   ).toString('base64');
 for (const [input, output] of [

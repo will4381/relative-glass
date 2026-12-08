@@ -14,6 +14,7 @@ export interface Optics extends Appearance {
 }
 export type Rect = [number, number, number, number] | DOMRectReadOnly;
 export interface GlassOptions extends GroupOptions, Optics {
+  /** Omit to discover a backdrop. Pass null to skip media discovery. */
   source?:
     | HTMLImageElement
     | HTMLCanvasElement
@@ -23,12 +24,12 @@ export interface GlassOptions extends GroupOptions, Optics {
     | null;
   /** Viewport coordinates of the full, uncropped texture in CSS pixels. */
   sourceRect?: Rect | (() => Rect);
-  render?: 'auto' | 'css';
+  render?: 'auto' | 'backdrop' | 'layer' | 'css';
   retain?: boolean;
   deferCompile?: boolean;
 }
 export interface GlassScene extends Omit<Control, 'mode' | 'update'> {
-  readonly mode: 'css' | 'webgl';
+  readonly mode: 'css' | 'backdrop' | 'layer' | 'webgl';
   update(options: Optics): void;
 }
 export function glass(options?: GlassOptions): GlassScene;

@@ -1,7 +1,7 @@
 import { bindFlex } from './motion.js';
 
 // This entry has no renderer dependency. Static controls only need glass.css.
-export function attachDOM(element, options = {}) {
+export function attachDOM(element, options = {}, onFrame) {
   const added = ['glass-host', 'glass-fallback'].filter(
     (c) => !element.classList.contains(c),
   );
@@ -38,7 +38,7 @@ export function attachDOM(element, options = {}) {
         element.style.getPropertyPriority(k),
       ]);
   const release = interactive
-    ? bindFlex(element, undefined, undefined, options.hover)
+    ? bindFlex(element, onFrame, undefined, options.hover)
     : null;
   return {
     mode: 'css',
@@ -59,6 +59,8 @@ export function attachDOM(element, options = {}) {
 export function attachDOMScene(
   root,
   { selector = '[data-glass]', ...options } = {},
+  onSync,
+  onMove,
 ) {
   const entries = new Map();
   function sync() {
@@ -75,8 +77,9 @@ export function attachDOMScene(
       if (!entries.has(el))
         entries.set(el, {
           static: el.hasAttribute('data-glass-static'),
-          control: attachDOM(el, options),
+          control: attachDOM(el, options, onMove && (() => onMove(el))),
         });
+    onSync?.(entries);
   }
   sync();
   const observer = new MutationObserver(sync);
